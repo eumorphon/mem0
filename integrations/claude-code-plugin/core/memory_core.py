@@ -467,6 +467,120 @@ def _plugin_option(name: str, fallback: str = "") -> str:
     ).strip()
 
 
+def backend() -> str:
+    """New remote settings opt into OSS; legacy MEM0_API_URL remains hosted."""
+    selected = _plugin_option("backend", "MEM0_BACKEND").lower()
+    if not selected:
+        return "self-hosted" if _plugin_option("base_url", "MEM0_BASE_URL") else "platform"
+    if selected not in {"platform", "self-hosted"}:
+        raise ValueError("backend must be platform or self-hosted")
+    return selected
+
+
+def api_base_url() -> str:
+    value = _plugin_option("base_url", "MEM0_BASE_URL")
+    if not value:
+        if backend() == "self-hosted":
+            raise ValueError("Self-hosted backend requires base_url or MEM0_BASE_URL")
+        value = os.environ.get("MEM0_API_URL", DEFAULT_API_URL)
+    parsed = urllib.parse.urlsplit(value)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("Mem0 base URL must be an http(s) URL without credentials")
+    if parsed.query or parsed.fragment:
+        raise ValueError("Mem0 base URL cannot contain a query or fragment")
+    return value.rstrip("/")
+
+
+def capabilities() -> dict[str, Any]:
+    remote = backend() == "self-hosted"
+    return {"backend": backend(), "categories": not remote, "events": not remote,
+            "complete_listing": not remote}
+
+
+def oss_filters(value: Any) -> Any:
+    """OSS stores metadata in the flat vector payload, including app_id."""
+    if isinstance(value, list):
+        return [oss_filters(item) for item in value]
+    if not isinstance(value, dict):
+        return value
+    result: dict[str, Any] = {}
+    for key, item in value.items():
+        if key == "metadata":
+            if not isinstance(item, dict):
+                raise ValueError("metadata filters must be an object")
+            result.update({field: oss_filters(predicate) for field, predicate in item.items()})
+        else:
+            result[key] = oss_filters(item)
+    return result
+
+
+def _oss_clauses(filters: dict[str, Any]) -> list[dict[str, Any]]:
+    clauses: list[dict[str, Any]] = [{}]
+    for key, value in oss_filters(filters).items():
+        if key == "OR":
+            parts = []
+            for branch in value:
+                addition = _oss_clauses(branch)
+                if len(parts) + len(addition) > 100:
+                    raise ValueError("Too many self-hosted search scopes")
+                parts.extend(addition)
+        elif key == "AND":
+            parts = _oss_clauses({})
+            for branch in value:
+                addition = _oss_clauses(branch)
+                if len(parts) * len(addition) > 100:
+                    raise ValueError("Too many self-hosted search scopes")
+                parts = [_merge_oss_clause(left, right) for left in parts for right in addition]
+        elif key == "NOT":
+            raise ValueError("NOT filters are unavailable on the self-hosted backend")
+        else:
+            parts = [{key: value}]
+        if len(clauses) * len(parts) > 100:
+            raise ValueError("Too many self-hosted search scopes")
+        clauses = [_merge_oss_clause(left, right) for left in clauses for right in parts]
+    return clauses
+
+
+def _merge_oss_clause(left: dict[str, Any], right: dict[str, Any]) -> dict[str, Any]:
+    if any(key in left and left[key] != value for key, value in right.items()):
+        raise ValueError("Conflicting self-hosted scope predicates")
+    return {**left, **right}
+
+
+def _matches_oss_clause(item: dict[str, Any], filters: dict[str, Any]) -> bool:
+    for key, predicate in filters.items():
+        actual = item.get(key, (item.get("metadata") or {}).get(key))
+        if isinstance(predicate, dict):
+            if set(predicate) != {"contains"} or not isinstance(actual, list) or predicate["contains"] not in actual:
+                return False
+        elif actual != predicate:
+            return False
+    return True
+
+
+def _remote_search_json(
+    key: str, payload: dict[str, Any], timeout: float,
+) -> tuple[dict[str, Any], int, int]:
+    memories: dict[str, Any] = {}
+    request_bytes = response_bytes = 0
+    for clause in _oss_clauses(payload["filters"]):
+        if not any(_scope_value(clause.get(field)) for field in ("user_id", "agent_id", "run_id")):
+            raise ValueError("Refusing unscoped self-hosted search")
+        response, sent, received = _request_json_with_network_retry(
+            api_base_url() + "/search", key, {**payload, "filters": clause}, timeout,
+        )
+        request_bytes += sent
+        response_bytes += received
+        results = response.get("results") if isinstance(response, dict) else response
+        if not isinstance(results, list) or any(not isinstance(item, dict) or not item.get("id") for item in results):
+            raise ValueError("Invalid self-hosted search response")
+        for item in results:
+            if _matches_oss_clause(item, clause):
+                memories[str(item["id"])] = item
+    ordered = sorted(memories.values(), key=lambda item: float(item.get("score") or 0), reverse=True)
+    return {"results": ordered[:payload["top_k"]]}, request_bytes, response_bytes
+
+
 def user_id() -> str:
     return (
         _scope_value(_plugin_option("user_id", "MEM0_CODE_USER_ID"))
@@ -806,7 +920,7 @@ class EvidenceStore:
                    ORDER BY created_at LIMIT 1""",
                 (repo.identity, session_id),
             ).fetchone()
-            if existing and int(existing["attempts"] or 0) >= MAX_FLUSH_ATTEMPTS:
+            if existing and backend() != "self-hosted" and int(existing["attempts"] or 0) >= MAX_FLUSH_ATTEMPTS:
                 self.conn.execute(
                     "UPDATE flushes SET status = 'gave-up', updated_at = ? WHERE packet_id = ?",
                     (utc_now(), existing["packet_id"]),
@@ -1815,6 +1929,8 @@ def platform_headers(key: str) -> dict[str, str]:
     outermost layer, so it sets them, and nothing below may overwrite them.
     X-Mem0-Client is append-only — anything downstream adds itself to the tail.
     """
+    if backend() == "self-hosted":
+        return {"X-API-Key": key, "Content-Type": "application/json"}
     headers = {
         "Authorization": f"Token {key}",
         "Content-Type": "application/json",
@@ -1824,6 +1940,17 @@ def platform_headers(key: str) -> dict[str, str]:
     if _PLATFORM_APPLICATION:
         headers["X-Application"] = _PLATFORM_APPLICATION
     return headers
+
+
+class _NoRemoteRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, "Remote redirect refused", headers, fp)
+
+
+def _open_request(request: urllib.request.Request, timeout: float):
+    if backend() == "self-hosted":
+        return urllib.request.build_opener(_NoRemoteRedirect).open(request, timeout=timeout)
+    return urllib.request.urlopen(request, timeout=timeout)
 
 
 def _request_json(
@@ -1836,7 +1963,7 @@ def _request_json(
         headers=platform_headers(key),
         method="POST",
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_request(request, timeout) as response:
         response_raw = response.read()
     parsed = json.loads(response_raw or b"{}")
     return parsed, len(raw), len(response_raw)
@@ -1863,7 +1990,7 @@ def _get_json(
         headers=platform_headers(key),
         method="GET",
     )
-    with urllib.request.urlopen(request, timeout=timeout) as response:
+    with _open_request(request, timeout) as response:
         response_raw = response.read()
     return json.loads(response_raw or b"{}"), len(response_raw)
 
@@ -1987,12 +2114,15 @@ def flush_session(
         task_outcome=bounded(hook_input.get("task_outcome", ""), 2000),
     )
 
+    if backend() == "self-hosted":
+        return _flush_remote(store, repo, session_id, packet_id, structured, existing_flush, reason, hook_input)
+
     metadata = {"source": _harness_source_tag}
     if repo.branch and repo.branch not in {"detached", "unknown"}:
         metadata["branch"] = repo.branch
     if repo.head_sha:
         metadata["git_sha"] = repo.head_sha
-    api_url = os.environ.get("MEM0_API_URL", DEFAULT_API_URL).rstrip("/")
+    api_url = api_base_url()
     add_url = f"{api_url}/v3/memories/add/"
 
     write_user = _scope_value(user_id())
@@ -2263,6 +2393,65 @@ def flush_session(
         return {"status": "error", "packet_id": packet_id, "error": error}
 
 
+def _flush_remote(
+    store: EvidenceStore, repo: RepoContext, session_id: str, packet_id: str,
+    structured: dict[str, Any], existing: dict[str, Any], reason: str, hook_input: dict[str, Any],
+) -> dict[str, Any]:
+    """Checkpoint each synchronous OSS extraction independently, including empty results.
+
+    A lost HTTP acknowledgement can repeat a write; a confirmed scope never does.
+    The server has no idempotency or event API, so failures leave the evidence queued.
+    """
+    try:
+        user = _scope_value(user_id())
+        if not user or not _scope_value(repo.project_id) or not _scope_value(repo.app_id):
+            raise ValueError("Refusing unscoped extraction")
+        batches = [batch for batch in extraction_message_batches(build_extraction_messages(structured)) if batch]
+        raw = str(existing.get("semantic_event_id") or "{}")
+        try:
+            checkpoint = json.loads(raw)
+        except json.JSONDecodeError:
+            checkpoint = {}
+        if not isinstance(checkpoint, dict) or checkpoint.get("backend") != "self-hosted":
+            checkpoint = {"backend": "self-hosted", "confirmed": []}
+        confirmed = set(checkpoint.get("confirmed", []))
+        for index, messages in enumerate(batches):
+            for lane, identifier, prompt in (
+                ("project", {"agent_id": repo.project_id}, PROJECT_MEMORY_INSTRUCTIONS),
+                ("personal", {"user_id": user}, PERSONAL_MEMORY_INSTRUCTIONS),
+            ):
+                step = f"{index}:{lane}"
+                if step in confirmed:
+                    continue
+                payload = {
+                    **identifier, "run_id": session_id, "messages": messages, "infer": True,
+                    "prompt": prompt,
+                    "metadata": {"app_id": repo.app_id, "source": _harness_source_tag,
+                                 "author": user, "dirs": directory_chain(repo), "branch": repo.branch},
+                }
+                touch_handoff_heartbeat()
+                response, _, _ = _request_json(api_base_url() + "/memories", api_key(), payload, 120)
+                touch_handoff_heartbeat()
+                results = response.get("results") if isinstance(response, dict) else response
+                if not isinstance(results, list) or any(not isinstance(item, dict) or not item.get("id") for item in results):
+                    raise ValueError("Invalid self-hosted extraction response")
+                confirmed.add(step)
+                checkpoint["confirmed"] = sorted(confirmed)
+                store.update_flush(packet_id, status="semantic-queued", semantic_event_id=json.dumps(checkpoint))
+        store.update_flush(packet_id, status="semantic-succeeded", error="")
+        effective_reason = str(existing.get("reason") or reason)
+        if (store.has_unflushed_events(repo.identity, session_id)
+                and not store.unflushed_starts_with_session_start(repo.identity, session_id)
+                and (effective_reason != "periodic" or store.checkpoint_due(repo.identity, session_id))):
+            return flush_session(store, hook_input, effective_reason)
+        return {"status": "semantic-succeeded", "packet_id": packet_id, "confirmed_scopes": len(confirmed)}
+    except Exception as exc:
+        # Do not include response bodies, URLs, or keys in remote diagnostics.
+        error = f"Self-hosted extraction failed ({type(exc).__name__})"
+        store.update_flush(packet_id, status="error", error=error)
+        return {"status": "error", "packet_id": packet_id, "error": error}
+
+
 def checkpoint_session(
     store: EvidenceStore, hook_input: dict[str, Any], reason: str
 ) -> dict[str, Any]:
@@ -2314,6 +2503,8 @@ def search_memories(
     )
     if category is not None and category not in CODING_MEMORY_CATEGORY_NAMES:
         raise ValueError(f"Unknown memory category: {category}")
+    if category and backend() == "self-hosted":
+        raise ValueError("Categories are unavailable on the self-hosted backend")
     user, project = _scope_value(user_id()), _scope_value(repo.project_id)
     if not user or not project or not _scope_value(repo.app_id):
         return MemorySearchResult(False, 0, 0, [])
@@ -2330,15 +2521,16 @@ def search_memories(
         "rerank": False,
         "latest_only": True,
     }
-    url = (
-        os.environ.get("MEM0_API_URL", DEFAULT_API_URL).rstrip("/")
-        + "/v3/memories/search/"
-    )
+    url = api_base_url() + "/v3/memories/search/"
+    if backend() == "self-hosted":
+        url = api_base_url() + "/search"
+        payload = {"query": query, "filters": oss_filters(filters), "top_k": result_limit}
     started = time.perf_counter()
     try:
-        response, request_chars, response_chars = _request_json_with_network_retry(
-            url, key, payload, timeout
-        )
+        if backend() == "self-hosted":
+            response, request_chars, response_chars = _remote_search_json(key, payload, timeout)
+        else:
+            response, request_chars, response_chars = _request_json_with_network_retry(url, key, payload, timeout)
         memories = (
             response if isinstance(response, list) else response.get("results", [])
         )
@@ -2389,7 +2581,8 @@ def search_memories(
     except Exception as exc:
         elapsed = (time.perf_counter() - started) * 1000
         if track_session:
-            store.operation(repo, session_id, operation, elapsed, False, error=str(exc))
+            error = type(exc).__name__ if backend() == "self-hosted" else str(exc)
+            store.operation(repo, session_id, operation, elapsed, False, error=error)
         telemetry.record(
             "search",
             repo=repo,
@@ -2526,6 +2719,28 @@ def _collect_memory_ids(
     app_id_prefix: str = "",
 ) -> None:
     """Page through one list filter; the list endpoint returns nothing for an OR whose user branch has no memories."""
+    if backend() == "self-hosted":
+        query = urllib.parse.urlencode({**filters, "top_k": 1000, "show_expired": "true"})
+        parsed, _ = _get_json(f"{api_url}/memories?{query}", key, 15)
+        items = parsed.get("results") if isinstance(parsed, dict) else parsed
+        if not isinstance(items, list):
+            raise ValueError("Refusing deletion: invalid memory enumeration")
+        if len(items) >= 1000:
+            raise ValueError("Refusing deletion: memory enumeration is capped at 1000 and may be incomplete")
+        for item in items:
+            if not isinstance(item, dict) or not item.get("id"):
+                raise ValueError("Refusing deletion: invalid memory enumeration")
+            # Never trust an unrelated lane returned by a server or proxy.
+            if any(item.get(field) != expected for field, expected in filters.items()):
+                continue
+            app_id = str((item.get("metadata") or {}).get("app_id") or "")
+            if app_id_prefix and app_id != app_id_prefix and not app_id.startswith(app_id_prefix + "/"):
+                continue
+            memory_id = str(item["id"])
+            if memory_id not in seen:
+                seen.add(memory_id)
+                ids.append(memory_id)
+        return
     payload = {"filters": filters}
     for page in range(1, FORGET_MAX_PAGES + 1):
         parsed, _, _ = _request_json(
@@ -2555,12 +2770,13 @@ def _collect_memory_ids(
 
 def _delete_memory(api_url: str, key: str, memory_id: str) -> bool:
     request = urllib.request.Request(
-        f"{api_url}/v1/memories/{urllib.parse.quote(memory_id)}/",
+        (f"{api_url}/memories/{urllib.parse.quote(memory_id, safe='')}" if backend() == "self-hosted"
+         else f"{api_url}/v1/memories/{urllib.parse.quote(memory_id)}/"),
         headers=platform_headers(key),
         method="DELETE",
     )
     try:
-        with urllib.request.urlopen(request, timeout=15):
+        with _open_request(request, 15):
             return True
     except Exception:
         return False
@@ -2581,14 +2797,15 @@ def forget_remote_repo(
             "status": "error",
             "error": "Refusing to forget: the user or repository scope is a wildcard",
         }
-    api_url = os.environ.get("MEM0_API_URL", DEFAULT_API_URL).rstrip("/")
+    api_url = api_base_url()
     try:
         memory_ids = _scoped_memory_ids(api_url, key, user, repo, include_project_memory)
     except Exception as exc:
         telemetry.record(
             "forget", repo=repo, success=False, error_kind=telemetry.error_kind(exc)
         )
-        return {"status": "error", "error": bounded(str(exc), 1000)}
+        error = str(exc) if isinstance(exc, ValueError) or backend() != "self-hosted" else type(exc).__name__
+        return {"status": "error", "error": bounded(error, 1000)}
     deleted = sum(_delete_memory(api_url, key, memory_id) for memory_id in memory_ids)
     failed = len(memory_ids) - deleted
     telemetry.record("forget", repo=repo, success=not failed, item_count=deleted)
@@ -2619,12 +2836,16 @@ def _doctor_mem0_authentication(repo: RepoContext) -> dict[str, Any]:
         "threshold": 1.0,
         "rerank": False,
     }
-    url = os.environ.get("MEM0_API_URL", DEFAULT_API_URL).rstrip("/")
+    url = api_base_url()
     started = time.perf_counter()
     try:
-        _request_json(f"{url}/v3/memories/search/", key, payload, 5)
+        if backend() == "self-hosted":
+            payload = {"query": payload["query"], "filters": oss_filters(payload["filters"]), "top_k": 1}
+            _remote_search_json(key, payload, 5)
+        else:
+            _request_json(f"{url}/v3/memories/search/", key, payload, 5)
     except Exception as exc:
-        return {"ok": False, "detail": bounded(str(exc), 300)}
+        return {"ok": False, "detail": type(exc).__name__ if backend() == "self-hosted" else bounded(str(exc), 300)}
     elapsed = (time.perf_counter() - started) * 1000
     return {"ok": True, "detail": f"connected ({elapsed:.0f} ms)"}
 
@@ -2669,6 +2890,7 @@ def doctor(cwd: str | None = None) -> dict[str, Any]:
     return {
         "ok": all(bool(value["ok"]) for value in checks.values()),
         "plugin_version": PLUGIN_VERSION,
+        "capabilities": capabilities(),
         "repo_id": repo.identity,
         "app_id": repo.app_id,
         "user_id": user_id(),

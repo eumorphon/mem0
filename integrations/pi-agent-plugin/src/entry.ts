@@ -1,5 +1,6 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import MemoryClient from "mem0ai";
+import { RemoteMemoryClient, resolveConnection } from "../../agent-plugin-core/typescript/src/remote.ts";
 import { loadConfig } from "./config/index.ts";
 import { detectAppId, detectRunId, resolveSearchFilters } from "./memory/scoping.ts";
 import { registerMemoryTool } from "./memory/tools.ts";
@@ -29,12 +30,15 @@ export default function mem0Extension(pi: ExtensionAPI): void {
     return;
   }
 
-  const mem0 = new MemoryClient({ apiKey: config.apiKey });
+  const connection = resolveConnection(config);
+  const mem0 = connection.backend === "self-hosted"
+    ? new RemoteMemoryClient({ apiKey: config.apiKey, baseUrl: connection.baseUrl! })
+    : new MemoryClient({ apiKey: config.apiKey, ...(connection.baseUrl ? { host: connection.baseUrl } : {}) });
   // Every path below shares this client: automatic recall, capture, the memory
   // tools and deletion as well as the slash commands. Attribution belongs here
   // rather than on individual calls, or everything except the commands reports
   // as generic SDK traffic.
-  applySurfaceHeaders(mem0);
+  if (connection.backend === "platform") applySurfaceHeaders(mem0);
 
   const scopeCtx: ScopeContext = {
     userId: resolveUserId(config.userId),
@@ -46,7 +50,7 @@ export default function mem0Extension(pi: ExtensionAPI): void {
     return scopeCtx;
   }
 
-  const telemetryCtx = { apiKey: config.apiKey };
+  const telemetryCtx = { apiKey: config.apiKey, backend: connection.backend };
   const lifecycle = createMemoryLifecycle();
 
   // ── Register tool + commands + auto-capture ─────────────────────────

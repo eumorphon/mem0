@@ -21,7 +21,7 @@ Claude Code forgets everything between sessions. This plugin fixes that. Install
 
 ```bash
 export MEM0_API_KEY='your-mem0-api-key'
-claude plugin marketplace add mem0ai/mem0
+claude plugin marketplace add eumorphon/mem0
 claude plugin install mem0@mem0-plugins --scope user --config api_key="$MEM0_API_KEY"
 unset MEM0_API_KEY
 ```
@@ -82,7 +82,7 @@ At startup, Sidekick receives the memories already recalled for its parent sessi
 The plugin follows a simple cycle: capture during a session, extract memories in the background, recall in the next session.
 
 <Frame>
-  <img src="/images/plugin-sequence.svg" alt="Sequence diagram: the first user prompt triggers search, hooks capture activity during the session, a background worker extracts memories after every five exchanges or on idle/exit, and the next session recalls them." />
+  <img src="https://docs.mem0.ai/images/plugin-sequence.svg" alt="Sequence diagram: the first user prompt triggers search, hooks capture activity during the session, a background worker extracts memories after every five exchanges or on idle/exit, and the next session recalls them." />
 </Frame>
 
 **Step by step:**
@@ -106,7 +106,7 @@ Each `add` call carries separate extraction instructions for project facts and p
 Credentials are redacted before anything leaves your machine.
 
 <Frame>
-  <img src="/images/memory-scoping-venn.svg" alt="Venn diagram showing one add call producing shared project memory (agent_id, visible to team) and personal memory (user_id, private to you). Search returns the union of both." />
+  <img src="https://docs.mem0.ai/images/memory-scoping-venn.svg" alt="Venn diagram showing one add call producing shared project memory (agent_id, visible to team) and personal memory (user_id, private to you). Search returns the union of both." />
 </Frame>
 
 ## Search scope
@@ -203,7 +203,7 @@ export MEM0_TELEMETRY=false
 ```
 
 <CardGroup cols={2}>
-  <Card title="Mem0 MCP Setup" icon="puzzle-piece" href="/platform/mem0-mcp">
+  <Card title="Mem0 MCP Setup" icon="puzzle-piece" href="https://docs.mem0.ai/platform/mem0-mcp">
     Detailed MCP configuration for all clients
   </Card>
   <Card title="Codex Integration" icon="/images/provider-icons/openai.svg" href="/integrations/codex">

@@ -198,7 +198,7 @@ def handle_request(message: Any) -> dict[str, Any] | None:
                 result = _tool_response(
                     call_search_memories(params.get("arguments"), _workspace_cwd(params))
                 )
-            except ToolInputError as exc:
+            except (ToolInputError, ValueError) as exc:
                 result = _tool_response(str(exc), is_error=True)
             except Exception:
                 result = _tool_response("Memory search failed.", is_error=True)
