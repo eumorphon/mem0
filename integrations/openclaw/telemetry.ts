@@ -133,7 +133,7 @@ export function captureEvent(
   properties: Record<string, unknown> = {},
   context?: { apiKey?: string; mode?: string; skillsActive?: boolean },
 ): void {
-  if (!enabled()) return;
+  if (!enabled() || context?.mode === "self-hosted") return;
   try {
     currentDistinctId = distinctId(context?.apiKey);
     let resolvedForThisKey = false;

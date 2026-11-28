@@ -16,7 +16,7 @@ Current bundle version: `0.3.1`.
 
 ```bash
 export MEM0_API_KEY='your-mem0-api-key'
-claude plugin marketplace add mem0ai/mem0
+claude plugin marketplace add eumorphon/mem0
 claude plugin install mem0@mem0-plugins --scope user --config api_key="$MEM0_API_KEY"
 unset MEM0_API_KEY
 ```

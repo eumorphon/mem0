@@ -1,0 +1,149 @@
+---
+title: Remote OSS integration fork
+description: "Install the eumorphon Mem0 integrations, configure an existing OSS server, and maintain immutable upstream releases."
+---
+
+This fork retains the shared coding-agent runtime, six Python plugin bundles, OpenCode, OpenClaw, Pi Agent, and DeepSeek Harness. It excludes the SDK, server, CLI, Hermes (which already supports remote servers upstream), and unrelated integrations. Run a compatible [Mem0 OSS REST server](https://docs.mem0.ai/open-source/features/rest-api) separately.
+
+## Packages and native plugins
+
+| Host | Installable package |
+| --- | --- |
+| OpenCode | `@eumorphon/opencode-plugin` |
+| OpenClaw | `@eumorphon/openclaw-mem0` |
+| Pi Agent | `@eumorphon/pi-agent-plugin` |
+| DeepSeek Harness | `@eumorphon/deepseek-plugin` |
+
+Use each host's usual package/plugin installation flow with these names. For OpenCode, add `"@eumorphon/opencode-plugin"` to the `plugin` array in `opencode.json`. For Pi, run `pi install npm:@eumorphon/pi-agent-plugin`. For OpenClaw, run `openclaw plugins install @eumorphon/openclaw-mem0`. Native Claude Code, Cursor, Codex, Kimi, and Antigravity plugins remain under their existing `integrations/<host>-plugin` directory names; install from this fork's root marketplace or a local clone. The portable Agent Plugins v1 package remains `integrations/mem0-agent-plugin`.
+
+## Choose a backend
+
+```sh
+export MEM0_BASE_URL=https://memory.example.com
+export MEM0_API_KEY=your-server-api-key
+export MEM0_BACKEND=self-hosted
+```
+
+Set these in the environment inherited by the host and its subprocesses, then restart the host. The URL may include a deployment path prefix. Use an HTTP or HTTPS URL without embedded credentials, query parameters, or fragments. Remote requests use `X-API-Key`; they do not follow redirects or fall back to the hosted service. Errors do not include credentials, request content, or response bodies.
+
+Existing settings retain each integration's upstream precedence. In the Python plugins and Pi Agent, `MEM0_API_KEY` overrides plugin/file keys; Pi's `MEM0_USER_ID` also overrides its file setting. OpenCode keeps its environment and shell-profile key resolver. Explicit new backend and URL settings override their environment defaults. A new `MEM0_BASE_URL` selects `self-hosted` unless a backend is explicit. Without new remote settings, hosted configurations keep their existing behavior. Explicit `platform` selects the upstream hosted client; OpenClaw's `open-source` mode continues to run the embedded OSS SDK.
+
+### Native Python plugins
+
+Claude Code exposes `backend` and `base_url` in `userConfig`; Cursor exposes the same settings in its plugin variables. All six Python bundles accept `MEM0_BACKEND` and `MEM0_BASE_URL`. Existing API key settings still work. Example Claude settings:
+
+```json
+{
+  "backend": "self-hosted",
+  "base_url": "https://memory.example.com",
+  "api_key": "your-server-api-key"
+}
+```
+
+The Python runtime preserves repository shared and personal lanes, directory scope, session `run_id`, and legacy project identities. OSS stores `app_id` in memory metadata. Searches fan out into scoped OSS requests and merge results locally; directory matching uses exact directory-chain membership. Project and personal extraction use separate prompts and separately checkpoint every successful batch. A personal failure retries only the unconfirmed personal write. Pending evidence remains queued after repeated failures. A request whose server-side write succeeds but whose acknowledgement is lost may repeat: the server has no idempotency or durable extraction-event endpoint.
+
+### OpenCode
+
+Configure `~/.mem0/settings.json`:
+
+```json
+{
+  "backend": "self-hosted",
+  "baseUrl": "https://memory.example.com",
+  "default_scope": "project"
+}
+```
+
+Project, session, and explicitly selected global user scope retain their usual meaning. Remote mode omits hosted entity/event tools and automatic category setup. Legacy `global_search` wildcard behavior is not used remotely; select the explicit global user scope when intended.
+
+### Pi Agent
+
+Configure `~/.pi/agent/mem0-config.json`:
+
+```json
+{
+  "backend": "self-hosted",
+  "baseUrl": "https://memory.example.com",
+  "apiKey": "your-server-api-key",
+  "userId": "your-stable-user-id",
+  "defaultScope": "project"
+}
+```
+
+Recall, capture, memory tools, and commands share the selected client. `MEM0_API_KEY` and `MEM0_USER_ID` override file settings, matching upstream. Automatic hosted category hints are omitted by the remote transport.
+
+### DeepSeek Harness
+
+Mount `@eumorphon/deepseek-plugin` using the host's existing plugin flow:
+
+```json
+{
+  "backend": "self-hosted",
+  "baseUrl": "https://memory.example.com",
+  "apiKey": "your-server-api-key",
+  "userId": "your-stable-user-id",
+  "autoRecall": true,
+  "autoCapture": true
+}
+```
+
+The older `host` option remains a platform URL override. It does not select OSS. Remote tools and lifecycle calls retain the configured user, optional agent, and optional session scopes; cross-user overrides still require `allowUserOverride`.
+
+### OpenClaw
+
+```sh
+openclaw mem0 init --base-url https://memory.example.com --api-key your-server-api-key --user-id your-stable-user-id
+```
+
+Or configure the plugin entry:
+
+```json
+{
+  "mode": "self-hosted",
+  "baseUrl": "https://memory.example.com",
+  "apiKey": "your-server-api-key",
+  "userId": "your-stable-user-id"
+}
+```
+
+`backend` is also accepted and overrides `mode`. The older explicit/file `baseUrl` without a mode remains a hosted URL override for compatibility. New `MEM0_BASE_URL` environment configuration implies remote OSS. Embedded `mode: "open-source"` remains available with existing `oss` settings. Connection status performs a scoped request; capture, recall, CRUD, and CLI operations use the same remote provider.
+
+## Remote capabilities and limits
+
+- Hosted categories, category configuration, entity management, and asynchronous extraction events are unavailable. Explicit unsupported requests return capability errors; automatic platform-only hints are omitted.
+- Remote plugins do not send telemetry and stop before resolving account emails or anonymous telemetry IDs. No process-wide telemetry environment flag is changed by a plugin.
+- Memory listing uses OSS `GET /memories`, capped at 1,000 records per entity without pagination. Listings report incompleteness (OpenClaw refuses incomplete listings); scoped bulk deletion enumerates and filters IDs first and refuses a capped or malformed enumeration. Deletion never invokes an unscoped reset.
+- Each host retains its existing scoping and lifecycle model. The portable Python package has no automatic hooks; the native adapters and TypeScript hosts capture only events their host exposes. These plugins are not a complete transcript archive.
+
+## Maintain the fork
+
+`fork.json` declares retained paths, upstream tag prefixes, package names, and release floors. `python scripts/fork.py sync` fetches upstream into a separate namespace and prepares isolated replays. `--push` allows the validated atomic force-with-lease update. Main and every release tag contain one fork commit whose parent is the exact selected upstream commit. Unrelated new upstream files are pruned; retained-file conflicts open a resolution PR. Generated native bundles are rebuilt from shared source during replay.
+
+### Resolve upstream conflicts
+
+Conflicts are expected and receive a normal GitHub pull request. Automation creates a `fork-sync/base/*` branch containing the retained upstream changes and a `fork-sync/resolve/*` branch containing the fork changes. They share the original upstream base, so GitHub can display real merge conflicts even when the requested release is older than main. The temporary base also retains the requested upstream commit in its ancestry, keeping that revision available if upstream main is rewritten. No conflicting file is automatically selected as the winner; `pyproject.toml`, docs, and runtime source all follow the same Git merge rules. Integration-only pruning and bundle generation remain automatic.
+
+Resolve conflicts with GitHub's **Resolve conflicts** editor or local Git, then merge the PR into its temporary base branch. Keep the PR's base and request metadata unchanged. The next scheduled sync, or another manual run, reads the PR's recorded merge commit, checks its ancestry, rebuilds bundles, applies the release version if needed, and runs the full validation before promotion. A manual `-selfhosted.N` request also resumes on the scheduled sync after its PR is merged.
+
+If validation fails after a PR merge, commit the repair to its `fork-sync/resolve/*` branch and open a follow-up PR into the same temporary base. Recreate the resolve branch from that base if GitHub deleted it. The newest merged repair supersedes earlier reviewed merges; every open review for the current fork keeps main paused. Follow-up PRs inherit the original request metadata from the previous PR, so preserve that metadata as the audit record.
+
+The result is one fork commit directly above the pinned upstream revision. Temporary merge commits never enter main or release history. While a review is open, automatic main advancement pauses, and the affected release tag is not created. New polls reuse the PR without overwriting resolution work, even if upstream main advances. Closing an unmerged PR cancels that source/target request; reopen it to resume. If main is changed independently, the old request is stale and a new request uses the updated fork.
+
+After validation, scheduled syncs and manual fixes automatically delete both temporary review branches in the same atomic push that promotes main or creates the release tag. No separate cleanup workflow or setting is needed. If GitHub already deleted the resolve branch, automation deletes the remaining base. Immediately before the push, automation checks for open follow-up PRs, newer merged repairs, and changed branch tips; when detected, it keeps both branches. An update to a branch selected for deletion rejects the entire push. Failed validation also leaves the branches available for repair.
+
+Avoid starting repairs while promotion is running: Git leases protect existing branches selected for deletion, not PRs or absent branches. A resolve branch recreated after the check is preserved, but its base can still be deleted. A follow-up PR opened after the check cannot prevent cleanup; recreate its branches from the recorded reviewed merge if needed.
+
+The poll runs every six hours. Initial floors are OpenCode 0.4.1, OpenClaw 1.2.1, Pi 0.3.2, and DeepSeek 0.3.2. Later upstream tags include prereleases. Exact upstream tag names point to patched commits; namespaced upstream refs preserve the original commits. Tags and release assets are immutable. Stable versions use `latest`, prereleases use their preid (for example `rc`), and manual `<upstream-tag>-selfhosted.N` fixes publish under `selfhosted`. An older unfinished version can publish under the internal `historical` channel so it cannot move an existing newer channel backwards; its logical release metadata remains unchanged.
+
+Publishers validate source, name/version, built entries, and packed archive. Matching published bytes resume; different bytes stop. The archive and deterministic `source.json` are attached to a GitHub release, and the release is marked complete only after registry and asset verification. Polling retries absent/draft releases, one oldest unfinished version per package at a time. Failures retain recovery diagnostics under the workflow's artifacts. Resolve expected conflicts in the generated PR; validation or identity failures require inspecting diagnostics and rerunning. Never delete/recreate existing release tags.
+
+### External setup
+
+Run fork automation with Python 3.12. Local `python scripts/fork.py verify --install` checks the active runtime and packs all four distributions. Before allowing `sync --push` or `fix --push`, provide `FORK_PYTHON_310` and `FORK_PYTHON_311` as absolute interpreter paths with their test dependencies installed, and `FORK_NODE20_BIN` and `FORK_NODE22_BIN` as the corresponding Node binary directories. Replay then also runs Python 3.10 runtime tests, Python 3.11 bundle/full tests, and Node 20/22 package checks before updating refs. The synchronization workflow provisions these automatically alongside Python 3.12 and Node 24. Numeric prerelease identifiers use the npm `next` channel.
+
+1. Enable Actions, the scheduled workflow, and **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests**. The sync workflow requests Contents, Actions, and Pull requests write permissions. Allow the automation identity to create `fork-sync/*` branches and force-with-lease `main`; keep release tags immutable. For workflow-file updates, set repository secret `FORK_SYNC_TOKEN` to a fine-grained PAT scoped to this repository with Contents, Actions, Pull requests, and Workflows read/write. Checkout and `gh` both use this credential when set; otherwise they use the built-in GitHub token, which may reject workflow-file updates. Configure branch-rule bypass for the credential's identity, and apply production branch protections to main rather than temporary review branches.
+2. Bootstrap each new `@eumorphon` npm package manually with the validated archive if the registry requires a first publication. No npm token is stored in these workflows.
+3. Register npm trusted publishers for repository `eumorphon/mem0`, with the exact workflow filenames `openclaw-cd.yml`, `opencode-plugin-cd.yml`, `pi-agent-plugin-cd.yml`, and `deepseek-plugin-cd.yml`, respectively. Publishing uses pnpm 10.34.6 delegating to npm 11.5.1+ on Node 24 for OIDC. See [npm trusted publisher setup](https://docs.npmjs.com/trusted-publishers/).
+4. Run the manual synchronization workflow. For a fix, supply `selfhosted_tag`, such as `opencode-v0.4.1-selfhosted.1`. To retry a publisher directly, dispatch its workflow at `refs/tags/<exact-tag>` with the same `tag` input.
+
+Local implementation does not push refs or publish packages. Complete offline verification with the shared conformance runner and `scripts/test_fork.py`. Opt into isolated live testing with `python scripts/live_smoke.py --base-url https://memory.example.com --key-file ~/mem0.txt`; it reads the key only into memory, creates unique fixtures, and deletes only returned IDs.
