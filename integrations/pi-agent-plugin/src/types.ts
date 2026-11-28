@@ -1,6 +1,8 @@
 export type Scope = "project" | "session" | "global";
 
 export interface Mem0Config {
+  backend?: "platform" | "self-hosted";
+  baseUrl?: string;
   apiKey: string;
   userId: string;
   autoCapture: boolean;

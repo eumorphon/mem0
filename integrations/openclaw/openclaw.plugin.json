@@ -1,7 +1,7 @@
 {
   "id": "openclaw-mem0",
   "name": "Memory (Mem0)",
-  "description": "Mem0 memory backend for OpenClaw — platform (mem0.ai cloud) or self-hosted open-source. Auto-recall and auto-capture are opt-in (disabled by default). Supports OpenAI, Anthropic, Ollama (fully local), Qdrant, and PGVector providers.",
+  "description": "Mem0 memory backend for OpenClaw â€” platform (mem0.ai cloud) or self-hosted open-source. Auto-recall and auto-capture are opt-in (disabled by default). Supports OpenAI, Anthropic, Ollama (fully local), Qdrant, and PGVector providers.",
   "version": "1.2.1",
   "kind": "memory",
   "skills": ["skills"],
@@ -21,7 +21,7 @@
     "providers": [
       {
         "id": "mem0",
-        "envVars": ["MEM0_API_KEY"]
+        "envVars": ["MEM0_API_KEY", "MEM0_BASE_URL", "MEM0_BACKEND"]
       },
       {
         "id": "openclaw-mem0-oss",
@@ -73,7 +73,7 @@
   "uiHints": {
     "mode": {
       "label": "Mode",
-      "help": "\"platform\" for Mem0 cloud, \"open-source\" for self-hosted"
+      "help": "platform for Mem0 cloud, open-source for embedded SDK, self-hosted for remote OSS REST."
     },
     "apiKey": {
       "label": "Mem0 API Key",
@@ -155,9 +155,10 @@
       "mode": {
         "type": "string",
         "enum": [
-          "platform",
-          "open-source"
-        ],
+                  "platform",
+                  "open-source",
+                  "self-hosted"
+                ],
         "description": "Required. 'platform' requires MEM0_API_KEY. 'open-source' requires OPENAI_API_KEY (default) or no keys with Ollama."
       },
       "apiKey": {
@@ -293,6 +294,15 @@
           },
           "categories": { "type": "object" }
         }
+      },
+      "backend": {
+        "type": "string",
+        "enum": [
+          "platform",
+          "open-source",
+          "self-hosted"
+        ],
+        "description": "Explicit backend, overrides mode and MEM0_BACKEND."
       }
     },
     "required": []

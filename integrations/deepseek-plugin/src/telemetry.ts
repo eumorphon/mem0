@@ -21,6 +21,7 @@ const PLUGIN_VERSION = (() => {
 
 export interface TelemetryIdentity {
   telemetryId?: string;
+  backend?: string;
 }
 
 let cachedAnonymousId: string | undefined;
@@ -76,6 +77,7 @@ export function captureEvent(
   properties: Record<string, unknown>,
   client: TelemetryIdentity,
 ): void {
+  if (!isTelemetryEnabled() || client.backend === "self-hosted") return;
   currentDistinctId = client.telemetryId || anonymousId();
   const anonymous = previousAnonymousId(currentDistinctId);
   if (anonymous) telemetry.capture("$identify", { $anon_distinct_id: anonymous });

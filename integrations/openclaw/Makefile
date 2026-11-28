@@ -146,7 +146,7 @@ uninstall: ## Revert to stock openclaw-mem0 from npm
 	@echo "Uninstalling local plugin..."
 	@echo "y" | openclaw plugins uninstall openclaw-mem0 >/dev/null 2>&1 || true
 	@echo "Installing stock plugin from npm..."
-	@openclaw plugins install @mem0/openclaw-mem0 2>&1 | grep -v "plugins.allow"
+	@openclaw plugins install @eumorphon/openclaw-mem0 2>&1 | grep -v "plugins.allow"
 	@# Restore config backup if it exists
 	@if [ -f "$(OPENCLAW_CONFIG).pre-skills-backup" ]; then \
 		cp "$(OPENCLAW_CONFIG).pre-skills-backup" "$(OPENCLAW_CONFIG)"; \
