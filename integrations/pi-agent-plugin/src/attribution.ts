@@ -1,4 +1,4 @@
-import type MemoryClient from "mem0ai";
+import type { MemoryOperations as MemoryClient } from "../../agent-plugin-core/typescript/src/remote.ts";
 import * as fs from "node:fs";
 
 /** Surface identity for this plugin, as the platform's EventSource knows it. */

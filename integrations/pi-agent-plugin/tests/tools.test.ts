@@ -20,6 +20,13 @@ const scopeCtx: ScopeContext = {
 describe("buildToolExecute", () => {
   const execute = buildToolExecute(mockMem0 as any, scopeCtx, "project");
 
+  it("reports a capped OSS listing as incomplete", async () => {
+    mockMem0.getAll.mockResolvedValue({ results: [], incomplete: true });
+    const result = await execute({ action: "get_all" });
+    expect(result?.content[0].text).toContain("Listing incomplete");
+    expect(result?.details).toMatchObject({ incomplete: true });
+  });
+
   it("search calls mem0.search with correct filters", async () => {
     mockMem0.search.mockResolvedValue({ results: [] });
     await execute({ action: "search", query: "dark mode" });

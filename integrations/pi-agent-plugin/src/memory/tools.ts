@@ -3,7 +3,7 @@ import { SEARCH_QUERY_DESCRIPTION, SEARCH_WHEN } from "../../../agent-plugin-cor
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { Type } from "typebox";
 import { StringEnum } from "@earendil-works/pi-ai";
-import type MemoryClient from "mem0ai";
+import type { MemoryOperations as MemoryClient } from "../../../agent-plugin-core/typescript/src/remote.ts";
 import type { Scope, ScopeContext, Mem0Config } from "../types.ts";
 import { DEFAULT_CUSTOM_CATEGORIES } from "../types.ts";
 import { resolveSearchFilters, resolveAddParams } from "./scoping.ts";
@@ -93,8 +93,10 @@ export function buildToolExecute(
         const result = await mem0.getAll({ filters });
         const memories = result.results ?? [];
         return {
-          content: [{ type: "text" as const, text: truncateOutput(formatMemoryList(memories)) }],
-          details: { totalCount: result.count ?? memories.length },
+          content: [{ type: "text" as const, text: truncateOutput(
+            (result.incomplete ? "Listing incomplete: OSS returned its 1,000-record limit.\n" : "") + formatMemoryList(memories),
+          ) }],
+          details: { totalCount: result.count ?? memories.length, ...(result.incomplete ? { incomplete: true } : {}) },
         };
       }
 
@@ -139,7 +141,7 @@ export function registerMemoryTool(
   mem0: MemoryClient,
   config: Mem0Config,
   getScopeCtx: () => ScopeContext,
-  telemetryCtx?: { apiKey?: string },
+  telemetryCtx?: { apiKey?: string; backend?: string },
 ): void {
   pi.registerTool({
     name: "mem0_memory",

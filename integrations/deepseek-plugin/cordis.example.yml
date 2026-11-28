@@ -8,7 +8,7 @@
     - id: mem0
       # Install the packed plugin into this disposable profile first; loading
       # raw dist bypasses Harness's peer dependency installation.
-      name: "/tmp/mem0-dsh-dev/profiles/headless/node_modules/@mem0/deepseek-plugin/dist/index.js"
+      name: "/tmp/mem0-dsh-dev/profiles/headless/node_modules/@eumorphon/deepseek-plugin/dist/index.js"
       config:
         # apiKey is read from the MEM0_API_KEY env var when omitted here.
         userId: "your-user-id"
