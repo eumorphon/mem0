@@ -1,4 +1,4 @@
-# @mem0/openclaw-mem0
+# @eumorphon/openclaw-mem0
 
 Long-term memory for [OpenClaw](https://github.com/openclaw/openclaw) agents, powered by [Mem0](https://mem0.ai).
 
@@ -44,7 +44,7 @@ Humans should follow the Quick Start below.
 1. **Install the plugin via the OpenClaw CLI:**
 
    ```bash
-   openclaw plugins install @mem0/openclaw-mem0
+   openclaw plugins install @eumorphon/openclaw-mem0
    ```
 
 2. **Get your API key** from [app.mem0.ai](https://app.mem0.ai/dashboard/api-keys?utm_source=oss&utm_medium=openclaw-readme).
@@ -380,3 +380,11 @@ In platform mode, conversation content is sent to `api.mem0.ai` for processing. 
 ## License
 
 [Apache 2.0](LICENSE)
+
+## Remote OSS server (eumorphon fork)
+
+Set `MEM0_BASE_URL` to your existing OSS REST server and `MEM0_API_KEY` to its server API key. `MEM0_BACKEND=self-hosted` selects remote explicitly. Host configuration (`backend`, `baseUrl`, and the existing API key setting) overrides environment settings. Remote requests use `X-API-Key`; remote telemetry is disabled and there is no SaaS fallback. Hosted categories/events/entities are unavailable; listing is capped at 1,000 per entity and scoped bulk deletion refuses an incomplete enumeration.
+
+OpenClaw also accepts `mode: "self-hosted"`. Its older `baseUrl` alone remains a hosted override; use an explicit self-hosted mode with it. Configure remote login with `openclaw mem0 init --base-url https://memory.example.com --api-key <server-key>`. Embedded `mode: "open-source"` remains available.
+
+See [complete remote configuration and limitations](https://github.com/eumorphon/mem0/blob/main/docs/integrations/self-hosted-fork.mdx).

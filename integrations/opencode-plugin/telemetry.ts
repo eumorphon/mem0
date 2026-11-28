@@ -14,7 +14,7 @@ const PLUGIN_VERSION = (() => {
   for (const relative of ["./package.json", "../package.json"]) {
     try {
       const pkg = JSON.parse(readFileSync(new URL(relative, import.meta.url), "utf-8"));
-      if (pkg?.name === "@mem0/opencode-plugin" && pkg.version) return pkg.version;
+      if (pkg?.name === "@eumorphon/opencode-plugin" && pkg.version) return pkg.version;
     } catch {
       // Try the source or bundled location.
     }

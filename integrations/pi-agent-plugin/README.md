@@ -1,4 +1,4 @@
-# @mem0/pi-agent-plugin
+# @eumorphon/pi-agent-plugin
 
 Persistent semantic memory for [Pi Agent](https://pi.dev), powered by [Mem0](https://mem0.ai).
 
@@ -27,7 +27,7 @@ Sign up at [app.mem0.ai](https://app.mem0.ai/dashboard/api-keys) and copy your A
 ### 2. Install
 
 ```bash
-pi install npm:@mem0/pi-agent-plugin
+pi install npm:@eumorphon/pi-agent-plugin
 ```
 
 ### 3. Configure
@@ -144,3 +144,9 @@ pnpm run build        # Build (ESM + declarations)
 ## License
 
 [Apache-2.0](LICENSE)
+
+## Remote OSS server (eumorphon fork)
+
+Set `MEM0_BASE_URL` to your existing OSS REST server and `MEM0_API_KEY` to its server API key. `MEM0_BACKEND=self-hosted` selects remote explicitly. Explicit `backend` and `baseUrl` settings override their environment defaults. `MEM0_API_KEY` and `MEM0_USER_ID` override file settings, matching upstream. Remote requests use `X-API-Key`; remote telemetry is disabled and there is no SaaS fallback. Hosted categories/events/entities are unavailable; listing is capped at 1,000 per entity and scoped bulk deletion refuses an incomplete enumeration.
+
+See [complete remote configuration and limitations](https://github.com/eumorphon/mem0/blob/main/docs/integrations/self-hosted-fork.mdx).

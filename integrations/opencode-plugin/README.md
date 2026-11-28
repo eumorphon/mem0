@@ -1,4 +1,4 @@
-# @mem0/opencode-plugin
+# @eumorphon/opencode-plugin
 
 Persistent memory for [OpenCode](https://opencode.ai). Your agent remembers decisions, preferences, and learnings across sessions automatically.
 
@@ -9,7 +9,7 @@ Sidekick is available only in the [Claude Code plugin](../claude-code-plugin/REA
 ## Install
 
 ```bash
-opencode plugin @mem0/opencode-plugin
+opencode plugin @eumorphon/opencode-plugin
 ```
 
 This adds the plugin to your `~/.config/opencode/opencode.json`. The plugin registers its memory tools and skills. No MCP server configuration is needed.
@@ -17,7 +17,7 @@ This adds the plugin to your `~/.config/opencode/opencode.json`. The plugin regi
 **Or let your agent do it**: paste this into OpenCode:
 
 ```
-Install @mem0/opencode-plugin by following https://raw.githubusercontent.com/mem0ai/mem0/main/integrations/opencode-plugin/README.md
+Install @eumorphon/opencode-plugin by following https://raw.githubusercontent.com/eumorphon/mem0/main/integrations/opencode-plugin/README.md
 ```
 
 Get your API key (free): [app.mem0.ai/dashboard/api-keys](https://app.mem0.ai/dashboard/api-keys)
@@ -107,8 +107,14 @@ If the `mem0` tools respond, you're all set.
 |---------|-----|
 | No tools appearing | Restart OpenCode after installing |
 | 401 Unauthorized | Check that `MEM0_API_KEY` is set to a valid key without printing it |
-| Plugin not loading | Run `opencode plugin @mem0/opencode-plugin` again |
+| Plugin not loading | Run `opencode plugin @eumorphon/opencode-plugin` again |
 
 ## License
 
 Apache-2.0
+
+## Remote OSS server (eumorphon fork)
+
+Set `MEM0_BASE_URL` to your existing OSS REST server and `MEM0_API_KEY` to its server API key. `MEM0_BACKEND=self-hosted` selects remote explicitly. Explicit `backend` and `baseUrl` settings override their environment defaults. API keys retain the upstream resolver: `MEM0_API_KEY` first, then supported shell profiles. Remote requests use `X-API-Key`; remote telemetry is disabled and there is no SaaS fallback. Hosted categories/events/entities are unavailable; listing is capped at 1,000 per entity and scoped bulk deletion refuses an incomplete enumeration.
+
+See [complete remote configuration and limitations](https://github.com/eumorphon/mem0/blob/main/docs/integrations/self-hosted-fork.mdx).

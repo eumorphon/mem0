@@ -7,6 +7,7 @@
 
 import { userInfo } from "node:os";
 import type { Mem0Config, Mem0Mode } from "./types.ts";
+import { resolveConnection } from "../agent-plugin-core/typescript/src/remote.ts";
 
 // NOTE: The gateway resolves ${VAR} syntax in openclaw.json before passing
 // pluginConfig to register(). No plugin-side variable resolution needed.
@@ -19,6 +20,8 @@ import type { Mem0Config, Mem0Mode } from "./types.ts";
 export interface FileConfig {
   apiKey?: string;
   baseUrl?: string;
+  mode?: Mem0Mode;
+  backend?: Mem0Mode;
 }
 
 // ============================================================================
@@ -145,6 +148,7 @@ export const DEFAULT_CUSTOM_CATEGORIES: Record<string, string> = {
 // ============================================================================
 
 const ALLOWED_KEYS = [
+  "backend",
   "mode",
   "apiKey",
   "anonymousTelemetryId",
@@ -181,19 +185,15 @@ export const mem0ConfigSchema = {
     const cfg = value as Record<string, unknown>;
     assertAllowedKeys(cfg, ALLOWED_KEYS, "openclaw-mem0 config");
 
-    // Only two modes: "platform" (default) or "open-source"
-    if (
-      typeof cfg.mode === "string" &&
-      cfg.mode !== "platform" &&
-      cfg.mode !== "open-source"
-    ) {
-      console.warn(
-        `[mem0] Unknown mode "${cfg.mode}" — expected "platform" or "open-source". Defaulting to "platform".`,
-      );
+    const selected = cfg.backend ?? cfg.mode ?? fileConfig?.backend ?? fileConfig?.mode ?? process.env.MEM0_BACKEND;
+    // baseUrl predates remote mode: existing explicit/file values remain hosted overrides.
+    const newRemoteUrl = !cfg.baseUrl && !fileConfig?.baseUrl && process.env.MEM0_BASE_URL;
+    let mode = (selected ?? (newRemoteUrl ? "self-hosted" : "platform")) as Mem0Mode;
+    if (!["platform", "open-source", "self-hosted"].includes(mode)) {
+      if (cfg.backend !== undefined || process.env.MEM0_BACKEND) throw new Error("Unknown Mem0 backend");
+      console.warn(`[mem0] Unknown mode "${mode}". Defaulting to "platform".`);
+      mode = "platform";
     }
-    const mode: Mem0Mode =
-      cfg.mode === "open-source" ? "open-source" : "platform";
-
     // Resolve API key: pluginConfig → fileConfig fallback (from openclaw.json plugin section)
     let resolvedApiKey =
       typeof cfg.apiKey === "string" ? cfg.apiKey : undefined;
@@ -203,10 +203,19 @@ export const mem0ConfigSchema = {
       if (fileConfig.apiKey) resolvedApiKey = fileConfig.apiKey;
       if (fileConfig.baseUrl) resolvedBaseUrl = fileConfig.baseUrl;
     }
+    if (mode === "self-hosted" && fileConfig) {
+      resolvedApiKey ??= fileConfig.apiKey;
+      resolvedBaseUrl ??= fileConfig.baseUrl;
+    }
+    if (mode !== "open-source") {
+      resolvedApiKey ||= process.env.MEM0_API_KEY;
+      resolvedBaseUrl ??= process.env.MEM0_BASE_URL;
+      resolveConnection({ backend: mode, baseUrl: resolvedBaseUrl });
+    }
 
     // Platform mode requires apiKey — but don't throw on missing config.
     // The plugin should register successfully and log a setup message.
-    const needsSetup = mode === "platform" && !resolvedApiKey;
+    const needsSetup = mode !== "open-source" && !resolvedApiKey;
 
     // OpenClaw resolves ${VAR} in openclaw.json before register() — no plugin-side expansion needed
     let ossConfig: Mem0Config["oss"];

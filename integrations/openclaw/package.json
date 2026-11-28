@@ -1,12 +1,12 @@
 {
-  "name": "@mem0/openclaw-mem0",
+  "name": "@eumorphon/openclaw-mem0",
   "version": "1.2.1",
   "type": "module",
   "description": "Mem0 memory backend for OpenClaw — platform or self-hosted open-source",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/mem0ai/mem0",
+    "url": "https://github.com/eumorphon/mem0",
     "directory": "integrations/openclaw"
   },
   "keywords": [
@@ -50,7 +50,7 @@
       "pluginSdkVersion": "2026.4.24"
     },
     "install": {
-      "npmSpec": "@mem0/openclaw-mem0"
+      "npmSpec": "@eumorphon/openclaw-mem0"
     }
   },
   "devDependencies": {

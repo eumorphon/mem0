@@ -63,8 +63,9 @@ const telemetry = createTelemetry({
 export function captureEvent(
   eventName: string,
   properties: Record<string, unknown> = {},
-  context?: { apiKey?: string },
+  context?: { apiKey?: string; backend?: string },
 ): void {
+  if (context?.backend === "self-hosted") return;
   currentDistinctId = distinctId(context?.apiKey);
   const anonymous = previousAnonymousId(currentDistinctId);
   if (anonymous) telemetry.capture("$identify", { $anon_distinct_id: anonymous });
@@ -74,7 +75,7 @@ export function captureEvent(
 export function captureToolEvent(
   action: string,
   properties: Record<string, unknown> = {},
-  context?: { apiKey?: string },
+  context?: { apiKey?: string; backend?: string },
 ): void {
   captureEvent("pi.tool.mem0_memory", { action, ...properties }, context);
 }
@@ -82,7 +83,7 @@ export function captureToolEvent(
 export function captureCommandEvent(
   command: string,
   properties: Record<string, unknown> = {},
-  context?: { apiKey?: string },
+  context?: { apiKey?: string; backend?: string },
 ): void {
   captureEvent(`pi.command.${command}`, properties, context);
 }
