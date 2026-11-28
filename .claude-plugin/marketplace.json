@@ -5,7 +5,7 @@
     "email": "support@mem0.ai"
   },
   "metadata": {
-    "description": "Official Mem0 plugins for Claude"
+    "description": "Mem0 fork plugins for Claude"
   },
   "plugins": [
     {

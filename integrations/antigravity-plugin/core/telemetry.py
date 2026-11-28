@@ -114,6 +114,8 @@ RETRY_COOLDOWN_SECONDS = 60
 
 def is_enabled() -> bool:
     """Whether telemetry is switched on for this process."""
+    if memory_core.backend() == "self-hosted":
+        return False
     return os.environ.get("MEM0_TELEMETRY", "true").strip().lower() not in {
         "false",
         "0",
