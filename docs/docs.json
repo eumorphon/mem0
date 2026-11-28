@@ -54,6 +54,7 @@
                     "icon": "brain",
                     "pages": [
                       "core-concepts/how-it-works",
+                      "core-concepts/memory-types",
                       "core-concepts/memory-operations/add",
                       "core-concepts/memory-operations/search",
                       "core-concepts/memory-operations/update",
@@ -87,8 +88,7 @@
                           "platform/advanced-memory-operations",
                           "platform/features/custom-instructions",
                           "platform/features/memory-decay",
-                          "platform/features/dream",
-                          "platform/features/byok"
+                          "platform/features/dream"
                         ]
                       },
                       {
@@ -116,8 +116,7 @@
                     "group": "Support",
                     "icon": "life-buoy",
                     "pages": [
-                      "platform/faqs",
-                      "platform/pricing"
+                      "platform/faqs"
                     ]
                   },
                   {
@@ -1034,11 +1033,7 @@
     },
     {
       "source": "/concepts/memory-scoring",
-      "destination": "/core-concepts/how-it-works"
-    },
-    {
-      "source": "/core-concepts/memory-types",
-      "destination": "/core-concepts/how-it-works"
+      "destination": "/core-concepts/memory-types"
     },
     {
       "source": "/cookbooks/research-copilot",
