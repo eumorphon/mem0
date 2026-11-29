@@ -1,60 +1,113 @@
-name: Publish @mem0/openclaw-mem0 📦 to npm
-
-# Dispatched by release.yml (Release Router) when a release tagged
-# openclaw-v* is published. Can also be dispatched manually to re-publish
-# a tag.
+name: Publish openclaw integration
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to build and publish (e.g. openclaw-v0.5.0)'
+        description: 'Exact immutable fork tag'
         required: true
         type: string
-      prerelease:
-        description: 'Publish under the version preid dist-tag instead of latest'
-        required: false
-        type: boolean
-        default: false
-
+permissions:
+  contents: write
+  id-token: write
+concurrency:
+  group: publish-openclaw
+  cancel-in-progress: false
 jobs:
-  build-n-publish:
-    name: Build and publish @mem0/openclaw-mem0 📦 to npm
-    if: startsWith(inputs.tag, 'openclaw-v')
+  publish:
+    if: github.repository == 'eumorphon/mem0' && github.ref == format('refs/tags/{0}', inputs.tag)
     runs-on: ubuntu-latest
-    permissions:
-      id-token: write
-    defaults:
-      run:
-        working-directory: integrations/openclaw
+    timeout-minutes: 30
+    env:
+      RELEASE_TAG: ${{ inputs.tag }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.tag }}
-
-      - name: Install pnpm
-        uses: pnpm/action-setup@v4
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
         with:
-          version: 9
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
+          python-version: '3.12'
+      - uses: pnpm/action-setup@v4
         with:
-          node-version: '22'
+          version: '10.34.6'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
           registry-url: 'https://registry.npmjs.org'
-          cache: 'pnpm'
-          cache-dependency-path: integrations/openclaw/pnpm-lock.yaml
-
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-
-      - name: Build
-        run: pnpm build
-
-      - name: Publish to npm
+      - uses: oven-sh/setup-bun@v2
+      - name: Validate tag, source, package name and version
         run: |
-          if [ "${{ inputs.prerelease }}" = "true" ]; then
-            PREID=$(node -p "require('./package.json').version.split('-')[1].split('.')[0]")
-            npx npm@latest publish --provenance --access public --tag "$PREID"
-          else
-            npx npm@latest publish --provenance --access public
-          fi
+          mkdir -p .fork-artifacts
+          git fetch --no-tags https://github.com/mem0ai/mem0.git 'refs/tags/*:refs/remotes/upstream-tags/*'
+          python scripts/fork.py release "$RELEASE_TAG" > .fork-artifacts/source.json
+      - name: Install dependencies
+        working-directory: integrations/openclaw
+        run: pnpm install --frozen-lockfile
+      - name: Check and build exact tagged sources
+        working-directory: integrations/openclaw
+        run: pnpm exec tsc --noEmit && pnpm test && pnpm build
+      - name: Check package entries
+        run: python integrations/agent-plugin-core/conformance/artifacts.py openclaw
+      - name: Pack the validated distribution
+        working-directory: integrations/openclaw
+        run: pnpm pack --pack-destination ../../.fork-artifacts
+      - name: Validate archive and immutable registry retry
+        run: |
+          ARCHIVE=$(find .fork-artifacts -maxdepth 1 -name '*.tgz' -print)
+          test -n "$ARCHIVE"
+          python scripts/fork.py release "$RELEASE_TAG" --archive "$ARCHIVE" --registry --preflight > .fork-artifacts/source-verified.json
+          mv .fork-artifacts/source-verified.json .fork-artifacts/source.json
+      - name: Publish exact archive with npm OIDC through pnpm
+        run: |
+          node --input-type=module <<'JS'
+          import fs from 'node:fs';
+          import {execFileSync} from 'node:child_process';
+          const npmVersion = execFileSync('npm',['--version'],{encoding:'utf8'}).trim().split('.').map(Number);
+          if (npmVersion[0] < 11 || (npmVersion[0] === 11 && (npmVersion[1] < 5 || (npmVersion[1] === 5 && npmVersion[2] < 1)))) throw new Error('npm >=11.5.1 is required for OIDC');
+          const details = JSON.parse(fs.readFileSync('.fork-artifacts/source.json','utf8'));
+          const archive = '.fork-artifacts/' + fs.readdirSync('.fork-artifacts').find(name => name.endsWith('.tgz'));
+          if (details.registry.startsWith('missing')) execFileSync('pnpm',['publish',archive,'--provenance','--access','public','--tag',details.registry === 'missing-historical' ? 'historical' : details.dist_tag,'--no-git-checks'],{stdio:'inherit'});
+          JS
+      - name: Verify publication and attach immutable artifacts
+        run: |
+          python - <<'PY'
+          import json, pathlib, subprocess, sys
+          sys.path.insert(0,'scripts')
+          import fork
+          details=json.load(open('.fork-artifacts/source.json'))
+          if fork.registry_state(details,details['integrity']) != 'matching':
+              raise SystemExit('Published archive not visible; retry this workflow')
+          details.pop('registry',None)
+          pathlib.Path('.fork-artifacts/source.json').write_text(json.dumps(details,indent=2)+'\n')
+          tag=details['tag']
+          archive=next(pathlib.Path('.fork-artifacts').glob('*.tgz'))
+          existing=subprocess.run(['gh','release','view',tag,'--json','isDraft,assets'],capture_output=True,text=True)
+          if existing.returncode:
+              subprocess.run(['gh','release','create',tag,'--verify-tag','--draft','--title',tag,'--notes','Validated integration-only self-hosted fork release.'],check=True)
+          else:
+              release=json.loads(existing.stdout)
+              # Never clobber differing assets, including a completed release.
+              for asset in release['assets']:
+                  name=asset['name']
+                  if name in [archive.name,'source.json']:
+                      remote=subprocess.check_output(['gh','release','download',tag,'--pattern',name,'--output','-'])
+                      if remote != (archive if name==archive.name else pathlib.Path('.fork-artifacts/source.json')).read_bytes():
+                          raise SystemExit('Immutable release asset differs; manual recovery required')
+          state=json.loads(subprocess.check_output(['gh','release','view',tag,'--json','assets']))
+          names={asset['name'] for asset in state['assets']}
+          missing=[str(path) for path in [archive,pathlib.Path('.fork-artifacts/source.json')] if path.name not in names]
+          if missing: subprocess.run(['gh','release','upload',tag,*missing],check=True)
+          # Publishing the release is the completion marker used by the poller.
+          command=['gh','release','edit',tag,'--draft=false','--latest=false']
+          if details['dist_tag'] != 'latest': command.append('--prerelease')
+          subprocess.run(command,check=True)
+          PY
+      - name: Preserve package and diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: openclaw-${{ inputs.tag }}
+          path: .fork-artifacts/
+          include-hidden-files: true
+          if-no-files-found: ignore

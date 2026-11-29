@@ -1,6 +1,6 @@
 import type { SearchMemoryOptions } from "mem0ai";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type MemoryClient from "mem0ai";
+import type { MemoryOperations as MemoryClient } from "../../agent-plugin-core/typescript/src/remote.ts";
 import type { Mem0Config, ScopeContext, Scope } from "./types.ts";
 import { DEFAULT_CUSTOM_CATEGORIES } from "./types.ts";
 import { resolveSearchFilters, resolveAddParams } from "./memory/scoping.ts";
@@ -20,7 +20,7 @@ export function registerCommands(
   mem0: MemoryClient,
   config: Mem0Config,
   getScopeCtx: () => ScopeContext,
-  telemetryCtx?: { apiKey?: string },
+  telemetryCtx?: { apiKey?: string; backend?: string },
 ): void {
   const sendFeedback = (customType: string, content: string): void => {
     pi.sendMessage({ customType, content, display: true });
@@ -109,7 +109,7 @@ export function registerCommands(
         return;
       }
 
-      const labels = memories.map((m) => formatMemoryCompact(m));
+      const labels = memories.map((m: { memory: string; id: string }) => formatMemoryCompact(m));
       const selected = await ctx.ui.select(
         `Found ${pluralize(memories.length, "match", "matches")} for "${query}" — which should I delete?`,
         labels,
@@ -177,6 +177,7 @@ export function registerCommands(
       const groups = groupByCategory(memories);
       const lines: string[] = [
         `**Memory tour** · ${pluralize(memories.length, "memory", "memories")} · ${scope} scope`,
+        ...(result.incomplete ? ["Listing incomplete: OSS returned its 1,000-record limit."] : []),
         "",
       ];
 
@@ -235,10 +236,12 @@ export function registerCommands(
 
       let count = 0;
       let connected = false;
+      let incomplete = false;
       try {
         const result = await mem0.getAll({ filters });
         count = result.count ?? (result.results ?? []).length;
         connected = true;
+        incomplete = result.incomplete === true;
       } catch {
         connected = false;
       }
@@ -252,7 +255,7 @@ export function registerCommands(
         `- Session: ${scopeCtx.runId}`,
         `- Default scope: ${config.defaultScope}`,
         `- Search relevance threshold: ${config.searchThreshold}`,
-        `- Project memories: ${count}`,
+        `- Project memories: ${count}${incomplete ? " (incomplete: OSS listing limit reached)" : ""}`,
         `- Auto-capture: ${config.autoCapture ? "on" : "off"}`,
       ];
 

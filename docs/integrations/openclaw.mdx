@@ -3,7 +3,7 @@ title: OpenClaw
 description: "Add long-term memory to OpenClaw agents using the Mem0 plugin with skills-based memory extraction and recall."
 ---
 
-Add long-term memory to [OpenClaw](https://github.com/openclaw/openclaw) agents with the `@mem0/openclaw-mem0` plugin. Your agent forgets everything between sessions. This plugin fixes that by automatically watching conversations, extracting what matters, and bringing it back when relevant.
+Add long-term memory to [OpenClaw](https://github.com/openclaw/openclaw) agents with the `@eumorphon/openclaw-mem0` plugin. Your agent forgets everything between sessions. This plugin fixes that by automatically watching conversations, extracting what matters, and bringing it back when relevant.
 
 <Info>Current package version: `1.1.0`.</Info>
 
@@ -12,7 +12,7 @@ Sidekick is available only in the [Claude Code plugin](/integrations/claude-code
 ## Overview
 
 <Frame>
-  <img src="/images/openclaw-architecture.png" alt="OpenClaw Mem0 Architecture" />
+  <img src="https://docs.mem0.ai/images/openclaw-architecture.png" alt="OpenClaw Mem0 Architecture" />
 </Frame>
 
 The plugin provides:
@@ -69,7 +69,7 @@ All memories are scoped to this `userId`: different values create separate memor
 
 ### Platform Mode (Mem0 Cloud)
 
-There are two ways to set up `@mem0/openclaw-mem0` on the Mem0 platform:
+There are two ways to set up `@eumorphon/openclaw-mem0` on the Mem0 platform:
 
 - **Chat setup (recommended)**: run the setup inside any OpenClaw chat. No config editing, no API key handling.
 - **Manual config**: edit `openclaw.json` directly.
@@ -115,7 +115,7 @@ That's it. No API key, no config file editing, no environment variables. The plu
 <Steps>
   <Step title="Install the plugin via the OpenClaw CLI">
     ```bash
-    openclaw plugins install @mem0/openclaw-mem0
+    openclaw plugins install @eumorphon/openclaw-mem0
     ```
   </Step>
 
@@ -285,7 +285,7 @@ To customize providers:
 }
 ```
 
-All `oss` fields are optional. See [Mem0 OSS docs](/open-source/node-quickstart) for available providers.
+All `oss` fields are optional. See [Mem0 OSS docs](https://docs.mem0.ai/open-source/node-quickstart) for available providers.
 
 ## Short-term vs Long-term Memory
 
@@ -431,7 +431,7 @@ If `openclaw plugins update` fails:
 3. If that fails, uninstall and reinstall:
    ```bash
    openclaw plugins uninstall openclaw-mem0
-   openclaw plugins install @mem0/openclaw-mem0
+   openclaw plugins install @eumorphon/openclaw-mem0
    ```
 
 ## Privacy & Security
@@ -496,7 +496,7 @@ export MEM0_TELEMETRY=false
 The plugin injects memory-related instructions into the agent's system context via OpenClaw's `prependSystemContext` mechanism. This includes the memory triage protocol and recalled memories. This is the standard OpenClaw plugin SDK pattern for memory backends. No user-facing prompts are modified.
 
 <CardGroup cols={2}>
-  <Card title="OpenAI Agents SDK" icon="/images/provider-icons/openai.svg" href="/integrations/openai-agents-sdk">
+  <Card title="OpenAI Agents SDK" icon="/images/provider-icons/openai.svg" href="https://docs.mem0.ai/integrations/openai-agents-sdk">
     Build agents with OpenAI's SDK and Mem0
   </Card>
   <Card title="LangGraph Integration" icon="diagram-project" href="/integrations/langgraph">

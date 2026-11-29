@@ -5,7 +5,7 @@
     "email": "support@mem0.ai"
   },
   "metadata": {
-    "description": "Official Mem0 plugins for Cursor"
+    "description": "Mem0 fork plugins for Cursor"
   },
   "plugins": [
     {

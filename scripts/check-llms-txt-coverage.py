@@ -33,9 +33,9 @@ DOCS_DIR = REPO_ROOT / "docs"
 LLMS_TXT = DOCS_DIR / "llms.txt"
 IGNORE_FILE = REPO_ROOT / "scripts" / "llms-txt-ignore.txt"
 
-BASE_URL = "https://docs.mem0.ai/"
+BASE_URL = "https://github.com/eumorphon/mem0/blob/main/docs/"
 TRIAGE_HEADER = "## Unclassified - needs triage"
-URL_RE = re.compile(r"\(https://docs\.mem0\.ai/([^)\s#]*)")
+URL_RE = re.compile(r"\(https://github\.com/eumorphon/mem0/blob/main/docs/([^)\s#]*)")
 
 
 def load_ignore_prefixes() -> list[str]:
@@ -63,7 +63,7 @@ def canonical_repo_pages(ignore_prefixes: list[str]) -> tuple[set[str], set[str]
 def indexed_urls(text: str) -> set[str]:
     urls: set[str] = set()
     for match in URL_RE.finditer(text):
-        path = match.group(1).rstrip("/")
+        path = match.group(1).rstrip("/").removesuffix(".mdx")
         if path:
             urls.add(path)
     return urls
@@ -72,7 +72,7 @@ def indexed_urls(text: str) -> set[str]:
 def format_placeholder(page: str) -> str:
     title = page.rsplit("/", 1)[-1].replace("-", " ").replace("_", " ").title()
     return (
-        f"- [{title}]({BASE_URL}{page}) [TODO: Platform|OSS|Both]: "
+        f"- [{title}]({BASE_URL}{page}.mdx) [TODO: Platform|OSS|Both]: "
         "TODO - rewrite as 'Use when ...' and move into the correct section."
     )
 
