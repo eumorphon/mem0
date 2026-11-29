@@ -272,3 +272,26 @@ describe("tool user ownership", () => {
     expect(mockAdd).not.toHaveBeenCalled();
   });
 });
+
+describe("remote OSS tools", () => {
+  it("uses OSS auth and explicit user/agent/run scopes without constructing a hosted client", async () => {
+    const calls: any[] = [];
+    const original = globalThis.fetch;
+    globalThis.fetch = vi.fn(async (url, init) => {
+      expect(String(url)).toMatch(/^https:\/\/memory.example\//);
+      expect((init!.headers as Record<string, string>)["X-API-Key"]).toBe("server-key");
+      calls.push({ url: String(url), body: JSON.parse(init!.body as string) });
+      return Response.json({ results: [] });
+    });
+    try {
+      const tools = applyAndCollect({ apiKey: "server-key", userId: "user", backend: "self-hosted", baseUrl: "https://memory.example" });
+      await tools.get("add_memory")!.execute({ text: "A durable fact", agentId: "agent", runId: "run" }, {});
+      await tools.get("search_memory")!.execute({ query: "fact", agentId: "agent", runId: "run" }, {});
+      expect(calls).toHaveLength(2);
+      expect(calls[0].body).toMatchObject({ user_id: "user", agent_id: "agent", run_id: "run" });
+      expect(calls[1].body.filters).toEqual({ user_id: "user", agent_id: "agent", run_id: "run" });
+      expect(mockAdd).not.toHaveBeenCalled();
+      expect(mockSearch).not.toHaveBeenCalled();
+    } finally { globalThis.fetch = original; }
+  });
+});

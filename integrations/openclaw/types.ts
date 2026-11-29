@@ -2,7 +2,7 @@
  * Shared type definitions for the OpenClaw Mem0 plugin.
  */
 
-export type Mem0Mode = "platform" | "open-source";
+export type Mem0Mode = "platform" | "open-source" | "self-hosted";
 
 export type Mem0Config = {
   mode: Mem0Mode;
@@ -34,6 +34,8 @@ export type Mem0Config = {
 
 export interface AddOptions {
   user_id: string;
+  agent_id?: string;
+  app_id?: string;
   run_id?: string;
   custom_instructions?: string;
   custom_categories?: Array<Record<string, string>>;
@@ -46,6 +48,8 @@ export interface AddOptions {
 
 export interface SearchOptions {
   user_id: string;
+  agent_id?: string;
+  app_id?: string;
   run_id?: string;
   top_k?: number;
   threshold?: number;
@@ -97,6 +101,8 @@ export interface SkillsConfig {
 
 export interface ListOptions {
   user_id: string;
+  agent_id?: string;
+  app_id?: string;
   run_id?: string;
   page_size?: number;
   source?: string;
@@ -131,9 +137,9 @@ export interface Mem0Provider {
   search(query: string, options: SearchOptions): Promise<MemoryItem[]>;
   get(memoryId: string): Promise<MemoryItem>;
   getAll(options: ListOptions): Promise<MemoryItem[]>;
-  update(memoryId: string, text: string): Promise<void>;
+  update(memoryId: string, text: string, metadata?: Record<string, unknown>): Promise<void>;
   delete(memoryId: string): Promise<void>;
-  deleteAll(userId: string): Promise<void>;
+  deleteAll(userId: string, options?: Record<string, unknown>): Promise<void>;
   history(
     memoryId: string,
   ): Promise<

@@ -16,6 +16,7 @@ import type { PromptAssembly } from "@deepseek-ai/dsh-system-prompt";
 import type {} from "@deepseek-ai/dsh-session";
 import { defineTool } from "@deepseek-ai/dsh-tools";
 import { MemoryClient } from "mem0ai";
+import { RemoteMemoryClient, resolveConnection } from "../../agent-plugin-core/typescript/src/remote.ts";
 import { formatMemoryList, formatAddResult } from "./formatting.ts";
 import { truncateOutput } from "./output.ts";
 import { resolveSearchFilters, resolveAddParams } from "./scoping.ts";
@@ -51,6 +52,8 @@ interface SessionState {
 }
 
 export interface Config {
+  backend?: "platform" | "self-hosted";
+  baseUrl?: string;
   /** Mem0 API key. Defaults to the MEM0_API_KEY env var. */
   apiKey?: string;
   /** Default entity that owns the memories (Mem0 user scope). */
@@ -103,9 +106,12 @@ export function apply(ctx: Context, config: Config): void {
     throw new Error("deepseek-plugin: config.userId is required");
   }
 
-  const client = new MemoryClient({
+  const connection = resolveConnection(config);
+  const client = connection.backend === "self-hosted"
+    ? new RemoteMemoryClient({ apiKey, baseUrl: connection.baseUrl! })
+    : new MemoryClient({
     apiKey,
-    ...(config.host ? { host: config.host } : {}),
+    ...(config.host || connection.baseUrl ? { host: config.host ?? connection.baseUrl } : {}),
   });
   const toolLifecycle = createMemoryLifecycle();
   const sessionStates = new WeakMap<object, SessionState>();

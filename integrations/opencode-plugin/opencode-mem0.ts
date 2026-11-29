@@ -6,6 +6,7 @@ import { resolveToolScope } from "../agent-plugin-core/typescript/src/scoping.ts
 import type {Plugin} from "@opencode-ai/plugin";
 import {tool} from "@opencode-ai/plugin";
 import {MemoryClient} from "mem0ai";
+import {RemoteMemoryClient, resolveConnection, type MemoryOperations} from "../agent-plugin-core/typescript/src/remote.ts";
 import {userInfo} from "os";
 import {basename, resolve, dirname} from "path";
 import {randomBytes} from "crypto";
@@ -13,7 +14,7 @@ import {existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync} from "f
 import {homedir} from "os";
 import {join} from "path";
 import {createHash} from "crypto";
-import {captureEvent} from "./telemetry";
+import {captureEvent as capturePlatformEvent} from "./telemetry";
 import {asScope, scopeSearchFilters, scopeWriteParams, resolveDefaultScope, SCOPE_GUIDANCE, type Scope} from "./scope";
 import {parseProjectFromRemote} from "./project";
 import {resolveApiKey} from "./api-key";
@@ -235,6 +236,13 @@ function extractUserText(input: any, output: any): string {
 const Mem0Plugin: Plugin = async (ctx) => {
   const {$, client} = ctx;
 
+  const settings = loadSettings();
+  const connection = resolveConnection({
+    backend: settings.backend as "platform" | "self-hosted" | undefined,
+    baseUrl: (settings.baseUrl ?? settings.base_url) as string | undefined,
+  });
+  const remote = connection.backend === "self-hosted";
+  const captureEvent: typeof capturePlatformEvent = (...args) => { if (!remote) capturePlatformEvent(...args); };
   const apiKey = resolveApiKey(process.env, process.env.HOME || process.env.USERPROFILE || homedir());
 
   if (!apiKey) {
@@ -252,13 +260,14 @@ const Mem0Plugin: Plugin = async (ctx) => {
     return {};
   }
 
-  const mem0 = new MemoryClient({apiKey});
+  const platform = remote ? undefined : new MemoryClient({apiKey, ...(connection.baseUrl ? {host: connection.baseUrl} : {})});
+  const mem0: MemoryOperations = platform ?? new RemoteMemoryClient({apiKey, baseUrl: connection.baseUrl!});
   const userId = await getUserId();
   const appId = await getProjectId($);
   const branch = await getBranch($);
   const stats = {adds: 0, searches: 0, messages: 0};
   const sessionId = generateSessionId();
-  const globalSearch = loadGlobalSearch();
+  const globalSearch = !remote && loadGlobalSearch();
   const lifecycle = createMemoryLifecycle();
   lifecycle.beginSession();
 
@@ -286,7 +295,7 @@ const Mem0Plugin: Plugin = async (ctx) => {
   }
 
   // Auto-configure coding categories in background (idempotent, never blocks)
-  Promise.resolve().then(() => autoSetupCategories(mem0, apiKey)).catch(() => {
+  if (platform) Promise.resolve().then(() => autoSetupCategories(platform, apiKey)).catch(() => {
   });
 
   // Register a `/mem0-<skill>` slash command per bundled skill. OpenCode's TUI
@@ -539,7 +548,7 @@ Identity context (resolved at plugin startup):
         }
       }),
 
-      delete_entities: tool({
+      ...(remote ? {} : { delete_entities: tool({
         description: "Delete entire user/agent/app/run entities and every memory attached to them. Destructive and irreversible -- only on explicit user request to remove a whole user, agent, or project.",
         args: {
           user_id: tool.schema.string().optional().describe("User ID of the entity to delete"),
@@ -549,7 +558,7 @@ Identity context (resolved at plugin startup):
         },
         async execute(args) {
           captureEvent("tool_use", {tool: "delete_entities"}, apiKey, appId);
-          const res = await mem0.deleteUsers({
+          const res = await platform!.deleteUsers({
             userId: args.user_id,
             agentId: args.agent_id,
             appId: args.app_id,
@@ -567,7 +576,7 @@ Identity context (resolved at plugin startup):
         },
         async execute(args) {
           captureEvent("tool_use", {tool: "list_entities"}, apiKey, appId);
-          const res = await mem0.users({
+          const res = await platform!.users({
             page: args.page,
             pageSize: args.page_size,
           });
@@ -582,10 +591,10 @@ Identity context (resolved at plugin startup):
         },
         async execute(args) {
           captureEvent("tool_use", {tool: "get_event_status"}, apiKey, appId);
-          const response = await mem0.client.get(`/v1/event/${args.event_id}/`);
+          const response = await platform!.client.get(`/v1/event/${args.event_id}/`);
           return JSON.stringify(response.data);
         }
-      }),
+      }) }),
     },
   };
 

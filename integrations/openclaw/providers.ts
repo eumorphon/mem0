@@ -3,6 +3,7 @@
  */
 
 import type { OpenClawPluginApi } from "openclaw/plugin-sdk";
+import { RemoteMemoryClient } from "../agent-plugin-core/typescript/src/remote.ts";
 import type {
   Mem0Config,
   Mem0Provider,
@@ -527,10 +528,41 @@ class OSSProvider implements Mem0Provider {
 // Provider Factory
 // ============================================================================
 
+export class RemoteProvider implements Mem0Provider {
+  readonly backend = "self-hosted";
+  private readonly client: RemoteMemoryClient;
+  constructor(apiKey: string, baseUrl: string, private readonly instructions?: string) {
+    this.client = new RemoteMemoryClient({ apiKey, baseUrl });
+  }
+  async add(messages: Array<{ role: string; content: string }>, options: AddOptions): Promise<AddResult> {
+    return normalizeAddResult(await this.client.add(messages, {
+      ...options, customInstructions: options.custom_instructions ?? this.instructions,
+    }));
+  }
+  async search(query: string, options: SearchOptions): Promise<MemoryItem[]> {
+    return normalizeSearchResults(await this.client.search(query, options));
+  }
+  async get(id: string): Promise<MemoryItem> { return normalizeMemoryItem(await this.client.get(id)); }
+  async getAll(options: ListOptions): Promise<MemoryItem[]> {
+    const listing = await this.client.getAll(options);
+    if (listing.incomplete) throw new Error("OSS enumeration is capped at 1000 and may be incomplete");
+    return normalizeSearchResults(listing);
+  }
+  async update(id: string, text: string, metadata?: Record<string, unknown>): Promise<void> {
+    await this.client.update(id, { ...(text ? { text } : {}), ...(metadata ? { metadata } : {}) });
+  }
+  async delete(id: string): Promise<void> { await this.client.delete(id); }
+  async deleteAll(userId: string, options: Record<string, unknown> = {}): Promise<void> {
+    await this.client.deleteAll({ ...options, user_id: userId });
+  }
+  async history(id: string): ReturnType<Mem0Provider["history"]> { return this.client.history(id); }
+}
+
 export function createProvider(
   cfg: Mem0Config,
   api: OpenClawPluginApi,
 ): Mem0Provider {
+  if (cfg.mode === "self-hosted") return new RemoteProvider(cfg.apiKey!, cfg.baseUrl!, cfg.customInstructions);
   if (cfg.mode === "open-source") {
     // v3.0.0: use customInstructions (was customPrompt)
     return new OSSProvider(cfg.oss, cfg.customInstructions, (p) =>
@@ -564,6 +596,8 @@ export function providerToBackend(
         msgs as Array<{ role: string; content: string }>,
         {
           user_id: opts.userId ?? userId,
+          ...(provider instanceof RemoteProvider && opts.agentId && { agent_id: opts.agentId }),
+          ...(provider instanceof RemoteProvider && opts.appId && { app_id: opts.appId }),
           source: "OPENCLAW",
           ...(opts.runId && { run_id: opts.runId }),
           ...(opts.metadata && { metadata: opts.metadata }),
@@ -577,6 +611,9 @@ export function providerToBackend(
       // v3.0.0: removed keyword_search, reranking
       const results = await provider.search(query, {
         user_id: opts.userId ?? userId,
+        ...(provider instanceof RemoteProvider && {
+          agent_id: opts.agentId, app_id: opts.appId, run_id: opts.runId,
+        }),
         top_k: opts.topK,
         threshold: opts.threshold,
         filters: opts.filters,
@@ -591,8 +628,14 @@ export function providerToBackend(
     },
 
     async listMemories(opts = {}) {
+      if (provider instanceof RemoteProvider && (opts.category || opts.after || opts.before || (opts.page ?? 1) !== 1)) {
+        throw new Error("Categories, date windows, and pagination are unavailable for self-hosted memory listing");
+      }
       const items = await provider.getAll({
         user_id: opts.userId ?? userId,
+        ...(provider instanceof RemoteProvider && {
+          agent_id: opts.agentId, app_id: opts.appId, run_id: opts.runId,
+        }),
         page_size: opts.pageSize,
         source: "OPENCLAW",
       });
@@ -600,6 +643,10 @@ export function providerToBackend(
     },
 
     async update(memoryId, content, metadata) {
+      if (provider instanceof RemoteProvider) {
+        await provider.update(memoryId, content ?? "", metadata);
+        return { id: memoryId, updated: true };
+      }
       if (content) await provider.update(memoryId, content);
       if (metadata) {
         // OSS provider doesn't support metadata-only updates — log warning
@@ -612,7 +659,11 @@ export function providerToBackend(
 
     async delete(memoryId, opts = {}) {
       if (opts.all) {
-        await provider.deleteAll(opts.userId ?? userId);
+        if (provider instanceof RemoteProvider) {
+          await provider.deleteAll(opts.userId ?? userId, opts as Record<string, unknown>);
+        } else {
+          await provider.deleteAll(opts.userId ?? userId);
+        }
         return { deleted: "all" };
       }
       if (memoryId) {
@@ -626,7 +677,10 @@ export function providerToBackend(
       throw new Error("Entity management is only available in platform mode.");
     },
     async status() {
-      return { connected: true, backend: "oss" };
+      if (provider instanceof RemoteProvider) {
+        await provider.search("Mem0 connection check", { user_id: userId, top_k: 1 });
+      }
+      return { connected: true, backend: provider instanceof RemoteProvider ? "self-hosted" : "oss" };
     },
     async entities() {
       throw new Error("Entity management is only available in platform mode.");

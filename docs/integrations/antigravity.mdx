@@ -38,7 +38,7 @@ echo 'export MEM0_API_KEY="m0-your-api-key"' >> ~/.bashrc && source ~/.bashrc
 
 ```bash
 # Install the plugin (MCP server, hooks, scripts)
-npx degit mem0ai/mem0/integrations/antigravity-plugin ~/.gemini/config/plugins/mem0
+npx degit eumorphon/mem0/integrations/antigravity-plugin ~/.gemini/config/plugins/mem0
 ```
 
 This installs the generated Antigravity bundle with the Mem0 server, lifecycle hooks, and six memory skills.
@@ -55,7 +55,7 @@ This installs the generated Antigravity bundle with the Mem0 server, lifecycle h
 
 The full plugin exposes a focused `search_memories` tool and captures completed work through lifecycle hooks. Six skills provide search, status, remember, forget, pause, and resume workflows.
 
-If you need the full set of direct CRUD tools, connect the [hosted Mem0 MCP server](/platform/mem0-mcp) separately instead of installing both configurations under the same server name.
+If you need the full set of direct CRUD tools, connect the [hosted Mem0 MCP server](https://docs.mem0.ai/platform/mem0-mcp) separately instead of installing both configurations under the same server name.
 
 ## Hosted MCP tools
 
@@ -121,7 +121,7 @@ Captured prompts and responses retain their full redacted text without a per-mes
 - **"Connection failed"**: Verify your key is set without printing it: `test -n "$MEM0_API_KEY" && echo configured`
 
 <CardGroup cols={2}>
-  <Card title="Mem0 MCP Setup" icon="puzzle-piece" href="/platform/mem0-mcp">
+  <Card title="Mem0 MCP Setup" icon="puzzle-piece" href="https://docs.mem0.ai/platform/mem0-mcp">
     Detailed MCP configuration for all clients
   </Card>
   <Card title="OpenCode Integration" icon="code" href="/integrations/opencode">
