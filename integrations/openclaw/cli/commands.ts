@@ -422,6 +422,8 @@ export function registerCliCommands(
       if (captureCliEvent) {
         mem0.hook("preAction", (_thisCmd, actionCmd) => {
           try {
+            const options = actionCmd.opts();
+            if (cfg.mode === "self-hosted" || options.mode === "self-hosted" || (options.baseUrl && !options.mode)) return;
             const name = actionCmd.name();
             const parent = actionCmd.parent?.name();
             const full = parent && parent !== "mem0" ? `${parent}.${name}` : name;
@@ -440,8 +442,9 @@ export function registerCliCommands(
         .option("--email <email>", "Login via email verification code")
         .option("--code <code>", "Verification code (use with --email)")
         .option("--api-key <key>", "Direct API key entry")
+        .option("--base-url <url>", "Remote OSS REST server URL")
         .option("--user-id <id>", "Set user ID for memory namespace")
-        .option("--mode <mode>", "platform or open-source (skips menu)")
+        .option("--mode <mode>", "platform, open-source, or self-hosted (skips menu)")
         .option("--oss-llm <provider>", "LLM: openai, ollama, anthropic")
         .option("--oss-llm-key <key>", "API key for LLM provider")
         .option("--oss-llm-model <model>", "Override default LLM model")
@@ -464,6 +467,7 @@ export function registerCliCommands(
             email?: string;
             code?: string;
             apiKey?: string;
+            baseUrl?: string;
             userId?: string;
             mode?: string;
             ossLlm?: string;
@@ -485,9 +489,22 @@ export function registerCliCommands(
             json?: boolean;
           }) => {
             try {
-              const baseUrl = "https://api.mem0.ai";
+              const baseUrl = opts.baseUrl ?? "https://api.mem0.ai";
               const existingAuth = readPluginAuth();
               const hasExistingConfig = !!(existingAuth.apiKey || existingAuth.mode);
+
+              if (opts.mode === "self-hosted" || (opts.baseUrl && !opts.mode)) {
+                const remoteUrl = opts.baseUrl ?? process.env.MEM0_BASE_URL;
+                const remoteKey = opts.apiKey ?? process.env.MEM0_API_KEY;
+                if (!remoteUrl || !remoteKey) throw new Error("Self-hosted setup requires --base-url and --api-key (or MEM0_BASE_URL/MEM0_API_KEY)");
+                const { RemoteMemoryClient } = await import("../../agent-plugin-core/typescript/src/remote.ts");
+                const remoteUser = opts.userId ?? cfg.userId;
+                await new RemoteMemoryClient({ apiKey: remoteKey, baseUrl: remoteUrl }).search("Mem0 connection check", { userId: remoteUser, topK: 1 });
+                writePluginAuth({ apiKey: remoteKey, userId: remoteUser, baseUrl: remoteUrl, mode: "self-hosted" });
+                if (opts.json) console.log(JSON.stringify({ mode: "self-hosted", connected: true }));
+                else console.log("Self-hosted Mem0 configured. Restart the OpenClaw gateway.");
+                return;
+              }
 
               // -- Non-interactive OSS via --mode open-source + flags --
               if (opts.mode === "open-source") {

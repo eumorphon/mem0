@@ -1,5 +1,5 @@
 {
-  "name": "@mem0/opencode-plugin",
+  "name": "@eumorphon/opencode-plugin",
   "version": "0.4.1",
   "type": "module",
   "description": "Mem0 persistent memory plugin for OpenCode — add, search, and manage memories across sessions",
@@ -25,7 +25,7 @@
   ],
   "repository": {
     "type": "git",
-    "url": "https://github.com/mem0ai/mem0",
+    "url": "https://github.com/eumorphon/mem0",
     "directory": "integrations/opencode-plugin"
   },
   "files": [

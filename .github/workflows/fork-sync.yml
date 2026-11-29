@@ -1,0 +1,101 @@
+name: Synchronize integration fork
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+    inputs:
+      selfhosted_tag:
+        description: 'Optional exact upstream-tag-selfhosted.N fix release'
+        type: string
+        required: false
+permissions:
+  contents: write
+  actions: write
+  pull-requests: write
+concurrency:
+  group: integration-fork-sync
+  cancel-in-progress: false
+jobs:
+  synchronize:
+    if: github.repository == 'eumorphon/mem0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      GH_TOKEN: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          token: ${{ secrets.FORK_SYNC_TOKEN || github.token }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.10'
+      - name: Prepare Python 3.10 compatibility tests
+        run: |
+          python -m pip install pytest
+          echo "FORK_PYTHON_310=$(command -v python)" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Prepare Python 3.11 compatibility tests
+        run: |
+          python -m pip install -r integrations/agent-plugin-core/requirements-dev.txt
+          echo "FORK_PYTHON_311=$(command -v python)" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Record Node 20 compatibility runtime
+        run: echo "FORK_NODE20_BIN=$(dirname "$(command -v node)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Record Node 22 compatibility runtime
+        run: echo "FORK_NODE22_BIN=$(dirname "$(command -v node)")" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: pnpm/action-setup@v4
+        with:
+          version: '10'
+      - uses: oven-sh/setup-bun@v2
+      - name: Install verification tools
+        run: pip install pre-commit ruff isort -r integrations/agent-plugin-core/requirements-dev.txt
+      - name: Configure Git
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          mkdir -p .fork-artifacts
+      - name: Validate replays or open conflict-resolution PRs, then update production refs
+        if: inputs.selfhosted_tag == ''
+        run: python scripts/fork.py sync --push > .fork-artifacts/sync.json
+      - name: Retry unfinished exact-tag publications
+        if: inputs.selfhosted_tag == ''
+        run: python scripts/fork.py dispatch .fork-artifacts/sync.json
+      - name: Create a manual selfhosted fix
+        if: inputs.selfhosted_tag != ''
+        env:
+          FIX_TAG: ${{ inputs.selfhosted_tag }}
+        run: |
+          python scripts/fork.py fix "$FIX_TAG" --push > .fork-artifacts/fix.json
+          python - <<'PY'
+          import json, subprocess
+          config = json.load(open('fork.json'))
+          fix = json.load(open('.fork-artifacts/fix.json'))
+          if fix.get('pending'):
+              print('Conflict review pending:', fix['pending'].get('url'))
+              raise SystemExit(0)
+          package = next(p for p in config['packages'].values() if fix['tag'].startswith(p['prefix']))
+          subprocess.run(['gh','workflow','run',package['workflow'],'--ref','refs/tags/'+fix['tag'],'-f','tag='+fix['tag']],check=True)
+          PY
+      - name: Preserve synchronization plan and recovery diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-sync-diagnostics
+          path: .fork-artifacts/
+          include-hidden-files: true
+          if-no-files-found: ignore

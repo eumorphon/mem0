@@ -6,14 +6,14 @@
     "name": "Mem0"
   },
   "homepage": "https://docs.mem0.ai/integrations/claude-code",
-  "repository": "https://github.com/mem0ai/mem0",
+  "repository": "https://github.com/eumorphon/mem0",
   "license": "Apache-2.0",
   "keywords": ["memory", "coding-agents", "continual-learning", "token-efficiency"],
   "userConfig": {
     "api_key": {
       "type": "string",
       "title": "Mem0 API Key",
-      "description": "Mem0 Platform API key used to create and search memories.",
+      "description": "API key for the selected Mem0 backend.",
       "sensitive": true,
       "required": true
     },
@@ -46,6 +46,18 @@
       "title": "Default search scope",
       "description": "How wide every search runs by default. 'repo' is the whole repository's shared memory plus your own preferences, 'dir' narrows the shared memory to the directory you are working in, and 'mine' is your preferences alone.",
       "default": "repo",
+      "required": false
+    },
+    "backend": {
+      "type": "string",
+      "title": "Memory backend",
+      "description": "platform or self-hosted. When omitted, a base URL selects self-hosted.",
+      "required": false
+    },
+    "base_url": {
+      "type": "string",
+      "title": "Mem0 base URL",
+      "description": "Remote OSS REST server URL; also accepts MEM0_BASE_URL.",
       "required": false
     }
   }

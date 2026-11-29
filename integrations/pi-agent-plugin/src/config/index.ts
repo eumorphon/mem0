@@ -39,6 +39,8 @@ export function loadConfig(): Mem0Config {
   if (process.env.MEM0_USER_ID) {
     config.userId = process.env.MEM0_USER_ID;
   }
+  config.baseUrl ??= process.env.MEM0_BASE_URL;
+  config.backend ??= process.env.MEM0_BACKEND as Mem0Config["backend"];
 
   return config;
 }

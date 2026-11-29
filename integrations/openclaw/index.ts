@@ -101,6 +101,7 @@ const memoryPlugin = definePluginEntry({
     const fileConfig: FileConfig = {
       apiKey: pluginAuth.apiKey,
       baseUrl: pluginAuth.baseUrl,
+      mode: pluginAuth.mode as FileConfig["mode"],
     };
     const cfg = mem0ConfigSchema.parse(api.pluginConfig, fileConfig);
     const isMetadataRegistration = api.registrationMode === "cli-metadata";
