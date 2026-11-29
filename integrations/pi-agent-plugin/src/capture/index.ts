@@ -1,5 +1,5 @@
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import type MemoryClient from "mem0ai";
+import type { MemoryOperations as MemoryClient } from "../../../agent-plugin-core/typescript/src/remote.ts";
 import type { Mem0Config, ScopeContext } from "../types.ts";
 import { DEFAULT_CUSTOM_CATEGORIES } from "../types.ts";
 import { resolveAddParams } from "../memory/scoping.ts";
@@ -13,7 +13,7 @@ export function setupAutoCapture(
   mem0: MemoryClient,
   config: Mem0Config,
   getScopeCtx: () => ScopeContext,
-  telemetryCtx?: { apiKey?: string },
+  telemetryCtx?: { apiKey?: string; backend?: string },
   lifecycle: ReturnType<typeof createMemoryLifecycle> = createMemoryLifecycle(),
 ): void {
   if (!config.autoCapture) return;

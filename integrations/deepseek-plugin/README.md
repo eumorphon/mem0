@@ -93,3 +93,11 @@ The plugin also sends usage events (which tool ran, duration, result counts, coa
 ## Status
 
 Developer preview. Tracks the DeepSeek Harness v0.1 plugin API, which is young and moving. Harness capability packages are peer dependencies supplied by the host; this package pins matching release-candidate versions for local typechecking and tests.
+
+## Remote OSS server (eumorphon fork)
+
+Set `MEM0_BASE_URL` to your existing OSS REST server and `MEM0_API_KEY` to its server API key. `MEM0_BACKEND=self-hosted` selects remote explicitly. Host configuration (`backend`, `baseUrl`, and the existing API key setting) overrides environment settings. Remote requests use `X-API-Key`; remote telemetry is disabled and there is no SaaS fallback. Hosted categories/events/entities are unavailable; listing is capped at 1,000 per entity and scoped bulk deletion refuses an incomplete enumeration.
+
+The older DeepSeek `host` option remains a platform override. Use `baseUrl` and `backend: "self-hosted"` for OSS.
+
+See [complete remote configuration and limitations](https://github.com/eumorphon/mem0/blob/main/docs/integrations/self-hosted-fork.mdx).
